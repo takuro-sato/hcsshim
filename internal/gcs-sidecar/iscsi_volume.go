@@ -124,7 +124,7 @@ func enableManageVolume() error {
 	if ok == 0 {
 		return fmt.Errorf("OpenProcessToken: %w", err)
 	}
-	defer syscall.CloseHandle(token)
+	defer func() { _ = syscall.CloseHandle(token) }()
 	state := struct {
 		Count      uint32
 		LUID       [2]uint32
@@ -138,7 +138,7 @@ func enableManageVolume() error {
 	}
 	ok, _, err = api.NewProc("AdjustTokenPrivileges").Call(uintptr(token), 0,
 		uintptr(unsafe.Pointer(&state)), 0, 0, 0)
-	if ok == 0 || err != syscall.Errno(0) {
+	if ok == 0 || !errors.Is(err, syscall.Errno(0)) {
 		return fmt.Errorf("enable SeManageVolumePrivilege: %w", err)
 	}
 	return nil
@@ -149,7 +149,7 @@ func onlineDisk(number uint32, expectedBytes uint64) error {
 	if err != nil {
 		return err
 	}
-	defer syscall.CloseHandle(h)
+	defer func() { _ = syscall.CloseHandle(h) }()
 	var length uint64
 	var returned uint32
 	if err = syscall.DeviceIoControl(h, 0x7405c, nil, 0, (*byte)(unsafe.Pointer(&length)), 8, &returned, nil); err != nil {
@@ -180,7 +180,7 @@ func onlineDisk(number uint32, expectedBytes uint64) error {
 		}
 	}
 	err = syscall.DeviceIoControl(h, 0x70140, nil, 0, nil, 0, &returned, nil)
-	if err == syscall.ERROR_ACCESS_DENIED {
+	if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
 		if privilegeErr := enableManageVolume(); privilegeErr != nil {
 			return privilegeErr
 		}
@@ -194,7 +194,7 @@ func checkVolume(volume string, disk uint32, diskBytes uint64) error {
 	if err != nil {
 		return err
 	}
-	defer syscall.CloseHandle(h)
+	defer func() { _ = syscall.CloseHandle(h) }()
 	var data [32]byte
 	var returned uint32
 	if err = syscall.DeviceIoControl(h, 0x560000, nil, 0, &data[0], 32, &returned, nil); err != nil {
@@ -286,7 +286,7 @@ func unlockVolume(volume string, key []byte) error {
 	if err := fveCall("FveOpenVolumeW", uintptr(unsafe.Pointer(path)), 1, uintptr(unsafe.Pointer(&handle))); err != nil {
 		return err
 	}
-	defer fveCall("FveCloseVolume", handle)
+	defer func() { _ = fveCall("FveCloseVolume", handle) }()
 	status := func() (uint32, bool, error) {
 		var data [144]byte
 		binary.LittleEndian.PutUint32(data[0:4], uint32(len(data)))

@@ -25,6 +25,8 @@ type Host struct {
 	securityOptions *securitypolicy.SecurityOptions
 	containersMutex sync.Mutex
 	containers      map[string]*Container
+	iscsiMutex      sync.Mutex
+	iscsiVolumes    map[string]struct{}
 
 	// mapping of volumeGUID to container layer hashes
 	blockCIMVolumeHashes map[guid.GUID][]string
@@ -90,6 +92,7 @@ type Container struct {
 	commandLineExec bool
 	// allowStdio is the create-time stdio-access policy decision.
 	allowStdio bool
+	iscsiPipe  io.Closer
 	// terminated is set once the container's init process has exited (via the
 	// guest container-exit notification).
 	terminated atomic.Bool
@@ -180,7 +183,7 @@ func (h *Host) RemoveContainer(ctx context.Context, id string) error {
 	h.containersMutex.Lock()
 	defer h.containersMutex.Unlock()
 
-	_, ok := h.containers[id]
+	c, ok := h.containers[id]
 	if !ok {
 		log.G(ctx).Tracef("RemoveContainer: Container not found: ID: %v", id)
 		return gcserr.NewHresultError(gcserr.HrVmcomputeSystemNotFound)
@@ -191,6 +194,11 @@ func (h *Host) RemoveContainer(ctx context.Context, id string) error {
 	}
 	delete(h.containers, id)
 	delete(h.containerRootPaths, id)
+	if c.iscsiPipe != nil {
+		if err := c.iscsiPipe.Close(); err != nil {
+			log.G(ctx).WithError(err).Warn("failed to close container iSCSI pipe")
+		}
+	}
 	return nil
 }
 

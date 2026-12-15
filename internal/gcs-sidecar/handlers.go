@@ -186,6 +186,11 @@ func (b *Bridge) createContainer(req *request) (err error) {
 			}
 		*/
 
+		iscsiPipePath, err := prepareISCSIPipe(containerID, &spec, container)
+		if err != nil {
+			return err
+		}
+
 		allowStdio, err := securitypolicy.EnforceWCOWCreateContainerPolicy(
 			req.ctx,
 			b.hostState.securityOptions.PolicyEnforcer,
@@ -196,6 +201,13 @@ func (b *Bridge) createContainer(req *request) (err error) {
 		)
 		if err != nil {
 			return fmt.Errorf("CreateContainer operation is denied by policy: %w", err)
+		}
+
+		// Windows needs a separate mapping for each volume beneath an authorized
+		// parent. Use registered volume roots, not mutable child reparse points.
+		container.MappedDirectories, err = b.hostState.prepareISCSIMappedDirectories(container.MappedDirectories)
+		if err != nil {
+			return fmt.Errorf("failed to map iSCSI child volumes: %w", err)
 		}
 
 		// Create the source directory for each mapped directory if it does not
@@ -229,6 +241,13 @@ func (b *Bridge) createContainer(req *request) (err error) {
 				}
 			}
 		}()
+
+		if iscsiPipePath != "" {
+			c.iscsiPipe, err = b.hostState.startISCSIPipe(containerID, iscsiPipePath)
+			if err != nil {
+				return err
+			}
+		}
 
 		securityContextDir, err := b.hostState.prepareSecurityContext(ctx, &spec, stageSnpPspDLL)
 		if err != nil {

@@ -238,6 +238,9 @@ const (
 	// a WCOW container.
 	WCOWDisableGMSA = "io.microsoft.container.wcow.gmsa.disable"
 
+	// WCOWISCSI enables the UVM iSCSI storage endpoint for a WCOW container.
+	WCOWISCSI = "io.microsoft.container.wcow.iscsi"
+
 	// WCOWProcessDumpType specifies the type of dump to create when generating a local user mode
 	// process dump for Windows containers. The supported options are "mini", and "full".
 	// See DumpType: https://docs.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps
